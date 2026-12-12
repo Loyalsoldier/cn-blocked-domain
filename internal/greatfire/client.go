@@ -65,7 +65,11 @@ func (c *Client) FetchAll(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 
-	results := make([]string, 0, first.Total)
+	capacity := first.Total
+	if c.MaxPages > 0 && c.MaxPages <= first.Total/PageSize {
+		capacity = c.MaxPages * PageSize
+	}
+	results := make([]string, 0, capacity)
 	results = append(results, collect(first)...)
 
 	pageCount := first.Total / PageSize
