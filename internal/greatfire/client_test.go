@@ -26,7 +26,7 @@ func TestFetchAll(t *testing.T) {
 		off, _ := strconv.Atoi(q.Get("offset"))
 		p := Page{Total: total}
 		for i := off; i < min(off+PageSize, total); i++ {
-			p.Items = append(p.Items, Item{Registrable: "d" + strconv.Itoa(i) + ".com"})
+			p.Items = append(p.Items, Item{URL: "https://d" + strconv.Itoa(i) + ".com"})
 		}
 		json.NewEncoder(w).Encode(p)
 	}))
@@ -51,7 +51,7 @@ func TestFetchAllMaxPages(t *testing.T) {
 		off, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 		p := Page{Total: 10000}
 		for i := off; i < off+PageSize; i++ {
-			p.Items = append(p.Items, Item{Registrable: "d" + strconv.Itoa(i) + ".com"})
+			p.Items = append(p.Items, Item{URL: "https://d" + strconv.Itoa(i) + ".com"})
 		}
 		json.NewEncoder(w).Encode(p)
 	}))
@@ -85,6 +85,7 @@ func TestFetchAllError(t *testing.T) {
 
 func TestFetchAllInvalidPage(t *testing.T) {
 	for _, body := range []string{
+		`{`,
 		`null`,
 		`{}`,
 		`{"error":"temporarily unavailable"}`,
@@ -92,8 +93,8 @@ func TestFetchAllInvalidPage(t *testing.T) {
 		`{"total":1}`,
 		`{"total":1,"items":null}`,
 		`{"total":1,"items":[]}`,
-		`{"total":3,"items":[{"registrable":"example.com"}]}`,
-		`{"total":0,"items":[{"registrable":"example.com"}]}`,
+		`{"total":3,"items":[{"url":"https://example.com"}]}`,
+		`{"total":0,"items":[{"url":"https://example.com"}]}`,
 	} {
 		t.Run(body, func(t *testing.T) {
 			for _, badOffset := range []int{0, PageSize} {
@@ -138,7 +139,7 @@ func TestFetchAllLargeLimits(t *testing.T) {
 		off, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 		p := Page{Total: total}
 		for i := off; i < min(off+PageSize, total); i++ {
-			p.Items = append(p.Items, Item{Registrable: strconv.Itoa(i) + ".com"})
+			p.Items = append(p.Items, Item{URL: "https://" + strconv.Itoa(i) + ".com"})
 		}
 		json.NewEncoder(w).Encode(p)
 	}))
@@ -165,7 +166,7 @@ func TestFetchAllRetriesInvalidPage(t *testing.T) {
 			fmt.Fprint(w, `{"error":"temporarily unavailable"}`)
 			return
 		}
-		fmt.Fprint(w, `{"total":1,"items":[{"registrable":"example.com"}]}`)
+		fmt.Fprint(w, `{"total":1,"items":[{"url":"https://example.com/path"}]}`)
 	}))
 	defer srv.Close()
 	c := NewClient(1)
@@ -174,6 +175,38 @@ func TestFetchAllRetriesInvalidPage(t *testing.T) {
 	got, err := c.FetchAll(context.Background())
 	if err != nil || !slices.Equal(got, []string{"example.com"}) || requests.Load() != 2 {
 		t.Fatalf("got %v, %v after %d requests; want example.com after 2 requests", got, err, requests.Load())
+	}
+}
+
+func TestCollect(t *testing.T) {
+	page := &Page{Items: []Item{
+		{URL: " "}, {URL: "https://%zz"}, {URL: "relative/path"},
+		{URL: " https://example.org:443/path?q=value "}, {URL: "http://[::1]:80/"},
+	}}
+	if got := collect(page); !slices.Equal(got, []string{"example.org", "::1"}) {
+		t.Fatalf("unexpected hosts: %v", got)
+	}
+}
+
+func TestFetchInvalidURL(t *testing.T) {
+	client := NewClient(1)
+	client.BaseURL = "%zz"
+	client.Retries = 0
+	if _, err := client.FetchAll(t.Context()); err == nil {
+		t.Fatal("expected URL parse error")
+	}
+}
+
+func TestRetryCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	client := NewClient(1)
+	client.HTTPClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		cancel()
+		return nil, req.Context().Err()
+	})
+	if _, err := client.FetchAll(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v; want context.Canceled", err)
 	}
 }
 

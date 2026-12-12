@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -28,7 +29,7 @@ type Page struct {
 
 // Item is a single blocked entry.
 type Item struct {
-	Registrable string `json:"registrable"`
+	URL string `json:"url"`
 }
 
 // Client fetches all pages of blocked entries.
@@ -56,14 +57,16 @@ func NewClient(parallel int) *Client {
 	}
 }
 
-// FetchAll returns the "registrable" value of every blocked item across all
+// FetchAll returns hostnames extracted from blocked URLs across all
 // pages, or across the first c.MaxPages pages if c.MaxPages is positive.
 func (c *Client) FetchAll(ctx context.Context) ([]string, error) {
 	first, err := c.fetchPageWithRetry(ctx, 0)
 	if err != nil {
 		return nil, err
 	}
-	results := collect(first)
+
+	results := make([]string, 0, first.Total)
+	results = append(results, collect(first)...)
 
 	pageCount := first.Total / PageSize
 	if first.Total%PageSize != 0 {
@@ -88,6 +91,7 @@ func (c *Client) FetchAll(ctx context.Context) ([]string, error) {
 		}
 		start += len(batch)
 	}
+
 	return results, nil
 }
 
@@ -132,25 +136,21 @@ func (c *Client) fetchPageWithRetry(ctx context.Context, offset int) (*Page, err
 			return p, nil
 		}
 	}
+
 	return nil, fmt.Errorf("fetch offset %d: %w", offset, err)
 }
 
 func (c *Client) fetchPage(ctx context.Context, offset int) (*Page, error) {
-	u, err := url.Parse(c.BaseURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL, nil)
 	if err != nil {
 		return nil, err
 	}
-	q := u.Query()
+	q := req.URL.Query()
 	q.Set("status", "blocked")
 	q.Set("limit", strconv.Itoa(PageSize))
 	q.Set("offset", strconv.Itoa(offset))
-	u.RawQuery = q.Encode()
-	log.Printf("Fetching: %s", u)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return nil, err
-	}
+	req.URL.RawQuery = q.Encode()
+	log.Printf("Fetching: %s", req.URL)
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
@@ -174,14 +174,30 @@ func (c *Client) fetchPage(ctx context.Context, offset int) (*Page, error) {
 	if want := min(PageSize, p.Total-offset); len(p.Items) != want {
 		return nil, fmt.Errorf("incomplete page: got %d items, want %d", len(p.Items), want)
 	}
+
 	return &p, nil
 }
 
 func collect(p *Page) []string {
 	out := make([]string, 0, len(p.Items))
 	for _, it := range p.Items {
-		out = append(out, it.Registrable)
+		it.URL = strings.TrimSpace(it.URL)
+		if it.URL == "" {
+			continue
+		}
+		u, err := url.Parse(it.URL)
+		if err != nil {
+			log.Printf("❌ Failed to parse URL %q: %v\n", it.URL, err)
+			continue
+		}
+
+		if u.Hostname() == "" {
+			continue
+		}
+
+		out = append(out, u.Hostname())
 	}
+
 	return out
 }
 

@@ -4,7 +4,7 @@
 
 ## 下载地址
 
-如果不希望自行爬取列表，可直接下载使用下面列表：
+如果不希望自行爬取数据，可直接下载以下列表：
 
 - **domains.txt**：[https://github.com/Loyalsoldier/cn-blocked-domain/raw/release/domains.txt](https://github.com/Loyalsoldier/cn-blocked-domain/raw/release/domains.txt)
 - **ip.txt**：[https://github.com/Loyalsoldier/cn-blocked-domain/raw/release/ip.txt](https://github.com/Loyalsoldier/cn-blocked-domain/raw/release/ip.txt)
@@ -14,7 +14,7 @@
 
 如果希望自行爬取列表，按照下面步骤操作：
 
-1. 安装 `git` 和 `Golang`
+1. 安装 `Git` 和 `Go`
 2. 克隆项目代码：`git clone https://github.com/Loyalsoldier/cn-blocked-domain.git`
 3. 进入项目根目录：`cd cn-blocked-domain`
 4. 运行：`go run ./`
