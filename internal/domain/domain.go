@@ -44,7 +44,7 @@ func Normalize(s string) (string, bool) {
 }
 
 func domainToASCII(domain string) (string, error) {
-	if isASCII(domain) && !strings.Contains(strings.ToLower(domain), "xn--") {
+	if isASCII(domain) {
 		return domain, nil
 	}
 
