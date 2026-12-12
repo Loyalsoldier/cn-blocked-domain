@@ -2,12 +2,15 @@ package domain
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
 func TestNormalize(t *testing.T) {
 	cases := map[string]string{
-		"WWW.Google.COM": "www.google.com", " example.org. ": "example.org", "com": "com", "a-b.io": "a-b.io",
+		".": "", "example.com..": "", strings.Repeat("a.", 126) + "io": "",
+		strings.Repeat("a", 64) + ".org": "",
+		"WWW.Google.COM":                 "www.google.com", " example.org. ": "example.org", "com": "com", "a-b.io": "a-b.io",
 		"": "", "-a.com": "", "a..com": "", "1.2.3.4": "", "exa mple.com": "", "例子.com": "xn--fsqu00a.com", "Bücher.DE": "xn--bcher-kva.de", "a_b.com": "",
 		"İ.com": "xn--i-9bb.com", "bu\u0308cher.de": "xn--bcher-kva.de", "例子。COM。": "xn--fsqu00a.com",
 		"💩.la": "xn--ls8h.la", "xn--ls8h.la": "xn--ls8h.la", "a\u200db.com": "", "xn--.com": "",
@@ -17,6 +20,12 @@ func TestNormalize(t *testing.T) {
 		if ok != (want != "") || got != want {
 			t.Errorf("Normalize(%q) = %q, %v; want %q", in, got, ok, want)
 		}
+	}
+}
+
+func TestValidLabelRejectsInvalidCharacter(t *testing.T) {
+	if validLabel("a_b") {
+		t.Fatal("underscore should not be accepted in a hostname label")
 	}
 }
 

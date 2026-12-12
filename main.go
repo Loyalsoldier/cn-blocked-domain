@@ -57,9 +57,10 @@ func run(ctx context.Context, client *greatfire.Client, outDir string) error {
 	}
 	log.Printf("Fetched %d entries", len(entries))
 
-	var domains []string
-	var prefixes []netip.Prefix
+	domains := make([]string, 0, len(entries))
+	prefixes := make([]netip.Prefix, 0, len(entries))
 	invalidSet := make(map[string]struct{})
+
 	for _, e := range entries {
 		if p, ok := ipaddr.Parse(e); ok {
 			prefixes = append(prefixes, p)
@@ -100,13 +101,17 @@ func writeLines(path string, lines []string) error {
 	if err != nil {
 		return err
 	}
-	w := bufio.NewWriter(f)
-	for _, l := range lines {
-		fmt.Fprintln(w, l)
+	return writeAndClose(f, lines)
+}
+
+func writeAndClose(file *os.File, lines []string) error {
+	writer := bufio.NewWriter(file)
+	for _, line := range lines {
+		fmt.Fprintln(writer, line)
 	}
-	if err := w.Flush(); err != nil {
-		f.Close()
-		return fmt.Errorf("Write %s: %w", path, err)
+	if err := writer.Flush(); err != nil {
+		file.Close()
+		return fmt.Errorf("write %s: %w", file.Name(), err)
 	}
-	return f.Close()
+	return file.Close()
 }
